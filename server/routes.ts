@@ -38,7 +38,7 @@ export function createApiRouter(
   const router = Router();
   const activeGenerations = new Map<string, AbortController>();
 
-  router.get('/health', (_req, res) => {
+  router.get('/health', async (_req, res) => {
     res.json({
       ok: true,
       geminiConfigured: isGeminiConfigured(),
@@ -47,20 +47,20 @@ export function createApiRouter(
     });
   });
 
-  router.get('/models', (_req, res) => {
+  router.get('/models', async (_req, res) => {
     res.json({
       models: SUPPORTED_MODELS,
       defaultModel: config.defaultModel,
     });
   });
 
-  router.get('/conversations', (req, res) => {
+  router.get('/conversations', async (req, res) => {
     const query = typeof req.query.q === 'string' ? req.query.q.slice(0, 120) : '';
-    const conversations = db.listConversations(query);
+    const conversations = await db.listConversations(query);
     res.json({ conversations });
   });
 
-  router.post('/conversations', (req, res) => {
+  router.post('/conversations', async (req, res) => {
     const parsed = createConversationSchema.safeParse(req.body ?? {});
     if (!parsed.success) {
       res.status(400).json({
@@ -71,26 +71,26 @@ export function createApiRouter(
     const title = parsed.data.title
       ? sanitizeControlCharacters(parsed.data.title).trim() || 'New Conversation'
       : 'New Conversation';
-    const conversation = db.createConversation(title);
+    const conversation = await db.createConversation(title);
     res.status(201).json({ conversation });
   });
 
-  router.get('/conversations/:id', (req, res) => {
+  router.get('/conversations/:id', async (req, res) => {
     const idCheck = conversationIdSchema.safeParse(req.params.id);
     if (!idCheck.success) {
       res.status(400).json({ error: 'Invalid conversation identifier.' });
       return;
     }
-    const conversation = db.getConversation(idCheck.data);
+    const conversation = await db.getConversation(idCheck.data);
     if (!conversation) {
       res.status(404).json({ error: 'Conversation not found.' });
       return;
     }
-    const messages = db.getMessages(conversation.id);
+    const messages = await db.getMessages(conversation.id);
     res.json({ conversation, messages });
   });
 
-  router.patch('/conversations/:id', (req, res) => {
+  router.patch('/conversations/:id', async (req, res) => {
     const idCheck = conversationIdSchema.safeParse(req.params.id);
     if (!idCheck.success) {
       res.status(400).json({ error: 'Invalid conversation identifier.' });
@@ -108,7 +108,7 @@ export function createApiRouter(
       res.status(400).json({ error: 'Title cannot be empty.' });
       return;
     }
-    const conversation = db.renameConversation(idCheck.data, cleanedTitle);
+    const conversation = await db.renameConversation(idCheck.data, cleanedTitle);
     if (!conversation) {
       res.status(404).json({ error: 'Conversation not found.' });
       return;
@@ -116,7 +116,7 @@ export function createApiRouter(
     res.json({ conversation });
   });
 
-  router.delete('/conversations/:id', (req, res) => {
+  router.delete('/conversations/:id', async (req, res) => {
     const idCheck = conversationIdSchema.safeParse(req.params.id);
     if (!idCheck.success) {
       res.status(400).json({ error: 'Invalid conversation identifier.' });
@@ -127,7 +127,7 @@ export function createApiRouter(
       active.abort();
       activeGenerations.delete(idCheck.data);
     }
-    const deleted = db.deleteConversation(idCheck.data);
+    const deleted = await db.deleteConversation(idCheck.data);
     if (!deleted) {
       res.status(404).json({ error: 'Conversation not found.' });
       return;
@@ -135,7 +135,7 @@ export function createApiRouter(
     res.json({ deleted: true });
   });
 
-  router.post('/conversations/:id/stop', (req, res) => {
+  router.post('/conversations/:id/stop', async (req, res) => {
     const idCheck = conversationIdSchema.safeParse(req.params.id);
     if (!idCheck.success) {
       res.status(400).json({ error: 'Invalid conversation identifier.' });
@@ -150,18 +150,18 @@ export function createApiRouter(
     res.json({ stopped: false });
   });
 
-  router.get('/conversations/:id/export', (req, res) => {
+  router.get('/conversations/:id/export', async (req, res) => {
     const idCheck = conversationIdSchema.safeParse(req.params.id);
     if (!idCheck.success) {
       res.status(400).json({ error: 'Invalid conversation identifier.' });
       return;
     }
-    const conversation = db.getConversation(idCheck.data);
+    const conversation = await db.getConversation(idCheck.data);
     if (!conversation) {
       res.status(404).json({ error: 'Conversation not found.' });
       return;
     }
-    const messages = db.getMessages(conversation.id);
+    const messages = await db.getMessages(conversation.id);
     const format = req.query.format === 'txt' ? 'txt' : 'json';
     const safeSlug =
       conversation.title
@@ -225,7 +225,7 @@ export function createApiRouter(
     }
 
     const conversationId = idCheck.data;
-    const conversation = db.getConversation(conversationId);
+    const conversation = await db.getConversation(conversationId);
     if (!conversation) {
       res.status(404).json({ error: 'Conversation not found.' });
       return;
@@ -271,12 +271,12 @@ export function createApiRouter(
       return;
     }
 
-    const settings = db.getSettings();
+    const settings = await db.getSettings();
     let userMessage: MessageRow;
     let updatedConversation = conversation;
 
     if (parsed.data.retryUserMessageId) {
-      const existingUserMsg = db.getMessageById(conversationId, parsed.data.retryUserMessageId);
+      const existingUserMsg = await db.getMessageById(conversationId, parsed.data.retryUserMessageId);
       if (!existingUserMsg || existingUserMsg.role !== 'user') {
         res.status(404).json({ error: 'Original user message not found for retry.' });
         return;
@@ -284,7 +284,7 @@ export function createApiRouter(
       userMessage = existingUserMsg;
     } else {
       if (parsed.data.clientRequestId) {
-        const duplicate = db.findMessageByClientRequestId(
+        const duplicate = await db.findMessageByClientRequestId(
           conversationId,
           parsed.data.clientRequestId,
         );
@@ -299,7 +299,7 @@ export function createApiRouter(
       }
 
       const existingCount = conversation.messageCount;
-      userMessage = db.createMessage({
+      userMessage = await db.createMessage({
         conversationId,
         role: 'user',
         content: cleanedContent,
@@ -308,7 +308,7 @@ export function createApiRouter(
       });
 
       if (existingCount === 0 && conversation.title === 'New Conversation') {
-        const renamed = db.renameConversation(
+        const renamed = await db.renameConversation(
           conversationId,
           deriveConversationTitle(cleanedContent),
         );
@@ -316,7 +316,7 @@ export function createApiRouter(
           updatedConversation = renamed;
         }
       } else {
-        const refreshed = db.getConversation(conversationId);
+        const refreshed = await db.getConversation(conversationId);
         if (refreshed) {
           updatedConversation = refreshed;
         }
@@ -324,7 +324,7 @@ export function createApiRouter(
     }
 
     // Build history up through the active user message so retries stay consistent.
-    const allMessages = db.getMessages(conversationId);
+    const allMessages = await db.getMessages(conversationId);
     const userMsgIndex = allMessages.findIndex((m) => m.id === userMessage.id);
     const historyForTurn =
       userMsgIndex >= 0 ? allMessages.slice(0, userMsgIndex + 1) : [...allMessages, userMessage];
@@ -386,7 +386,7 @@ export function createApiRouter(
       }
 
       if (!finalContent.trim() && !result.stopped) {
-        const assistantMessage = db.createMessage({
+        const assistantMessage = await db.createMessage({
           conversationId,
           role: 'assistant',
           content: '',
@@ -404,13 +404,13 @@ export function createApiRouter(
 
         writeSseEvent(res, 'done', {
           assistantMessage,
-          conversation: db.getConversation(conversationId) ?? updatedConversation,
+          conversation: await db.getConversation(conversationId) ?? updatedConversation,
           retryable: true,
         });
         return;
       }
 
-      const assistantMessage = db.createMessage({
+      const assistantMessage = await db.createMessage({
         conversationId,
         role: 'assistant',
         content: finalContent || 'Generation stopped before any text was received.',
@@ -428,11 +428,11 @@ export function createApiRouter(
 
       writeSseEvent(res, 'done', {
         assistantMessage,
-        conversation: db.getConversation(conversationId) ?? updatedConversation,
+        conversation: await db.getConversation(conversationId) ?? updatedConversation,
       });
     } catch (err) {
       const classified = classifyGeminiError(err);
-      const assistantMessage = db.createMessage({
+      const assistantMessage = await db.createMessage({
         conversationId,
         role: 'assistant',
         content: '',
@@ -447,7 +447,7 @@ export function createApiRouter(
         message: classified.message,
         retryable: classified.retryable,
         assistantMessage,
-        conversation: db.getConversation(conversationId) ?? updatedConversation,
+        conversation: await db.getConversation(conversationId) ?? updatedConversation,
       });
     } finally {
       res.off('close', onResponseClose);
@@ -458,14 +458,14 @@ export function createApiRouter(
     }
   });
 
-  router.get('/settings', (_req, res) => {
+  router.get('/settings', async (_req, res) => {
     res.json({
-      settings: db.getSettings(),
+      settings: await db.getSettings(),
       models: SUPPORTED_MODELS,
     });
   });
 
-  router.put('/settings', (req, res) => {
+  router.put('/settings', async (req, res) => {
     const parsed = updateSettingsSchema.safeParse(req.body ?? {});
     if (!parsed.success) {
       res.status(400).json({
@@ -475,7 +475,7 @@ export function createApiRouter(
       return;
     }
 
-    const saved = db.updateSettings({
+    const saved = await db.updateSettings({
       systemInstruction: sanitizeControlCharacters(parsed.data.systemInstruction).trim(),
       model: parsed.data.model,
       maxOutputTokens: parsed.data.maxOutputTokens,
@@ -490,8 +490,8 @@ export function createApiRouter(
     res.json({ settings: saved });
   });
 
-  router.get('/usage', (_req, res) => {
-    res.json({ usage: db.getUsageSummary() });
+  router.get('/usage', async (_req, res) => {
+    res.json({ usage: await db.getUsageSummary() });
   });
 
   return router;
