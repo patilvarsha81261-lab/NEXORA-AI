@@ -1,0 +1,6 @@
+{
+  "name": "NEXORA AI",
+  "description": "A Gemini-powered executive AI chat workspace with persistent SQLite conversation history, custom instructions, structured JSON output, settings, and usage tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
