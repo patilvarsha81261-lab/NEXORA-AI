@@ -1,3 +1,4 @@
+import 'express-async-errors';
 import { Router, type Request, type Response } from 'express';
 import { SUPPORTED_MODELS, type ServerConfig } from './config.ts';
 import type { MessageRow, NexoraDatabase } from './db.ts';
@@ -42,7 +43,7 @@ export function createApiRouter(
     res.json({
       ok: true,
       geminiConfigured: isGeminiConfigured(),
-      database: 'sqlite',
+      database: 'supabase',
       defaultModel: config.defaultModel,
     });
   });
