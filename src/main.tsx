@@ -29,7 +29,7 @@ function Root() {
     <>
       <App />
       <button type="button" onClick={() => void supabase.auth.signOut()}
-        className="fixed right-4 top-3 z-[100] rounded-lg border border-[#F0EEE9]/15 bg-[#252B36] px-3 py-2 text-xs font-medium text-[#F0EEE9] shadow-lg hover:border-[#C6A66B]/60">
+        className="fixed right-4 bottom-4 z-[100] rounded-lg border border-[#F0EEE9]/15 bg-[#252B36] px-3 py-2 text-xs font-medium text-[#F0EEE9] shadow-lg hover:border-[#C6A66B]/60">
         Sign out
       </button>
     </>

@@ -77,6 +77,7 @@ export function createApiRouter(
       res.status(401).json({ error: 'Your session is invalid or expired. Please sign in again.' });
       return;
     }
+    await db.claimLegacyData(data.user.id);
     db.runAsUser(data.user.id, () => next());
   });
 

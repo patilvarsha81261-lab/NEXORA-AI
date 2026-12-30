@@ -47,6 +47,30 @@ grant select, insert, update, delete on public.conversations to authenticated;
 grant select, insert, update, delete on public.messages to authenticated;
 grant select, insert, update, delete on public.settings to authenticated;
 
+-- The first verified account can safely claim the existing workspace once.
+-- If more than one account exists, no legacy data is assigned automatically.
+create or replace function public.claim_legacy_data_for_user(target_user_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, auth
+as $
+begin
+  if not exists (select 1 from auth.users where id = target_user_id) then
+    return false;
+  end if;
+  if (select count(*) from auth.users) <> 1 then
+    return false;
+  end if;
+  update public.conversations set user_id = target_user_id where user_id is null;
+  update public.settings set user_id = target_user_id where user_id is null;
+  return true;
+end;
+$;
+
+revoke all on function public.claim_legacy_data_for_user(uuid) from public, anon, authenticated;
+grant execute on function public.claim_legacy_data_for_user(uuid) to service_role;
+
 commit;
 
 -- IMPORTANT: after the first account is created, assign the legacy 7 conversations,

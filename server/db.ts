@@ -25,6 +25,10 @@ export class NexoraDatabase {
  private readonly db:SupabaseClient;
  private readonly defaultModel:string;
  private readonly userContext = new AsyncLocalStorage<string>();
+ async claimLegacyData(userId:string):Promise<void> {
+  const { error } = await this.db.rpc('claim_legacy_data_for_user', { target_user_id: userId });
+  if(error) throw new Error('Unable to safely assign legacy workspace data: '+error.message);
+ }
  runAsUser<T>(userId:string, callback:()=>T):T { return this.userContext.run(userId, callback); }
  private currentUserId():string { const id=this.userContext.getStore(); if(!id) throw new Error('Authenticated user context is required.'); return id; }
  constructor(_dbPath:string, defaultModel:string) {
