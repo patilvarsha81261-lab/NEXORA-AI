@@ -13,7 +13,7 @@ alter table public.settings drop constraint if exists settings_pkey;
 alter table public.settings drop constraint if exists settings_id_check;
 alter table public.settings alter column id drop not null;
 create unique index if not exists idx_settings_user_id
-  on public.settings(user_id) where user_id is not null;
+  on public.settings(user_id);
 
 alter table public.conversations enable row level security;
 alter table public.messages enable row level security;
@@ -54,7 +54,7 @@ returns boolean
 language plpgsql
 security definer
 set search_path = public, auth
-as $
+as $function$
 begin
   if not exists (select 1 from auth.users where id = target_user_id) then
     return false;
@@ -66,13 +66,10 @@ begin
   update public.settings set user_id = target_user_id where user_id is null;
   return true;
 end;
-$;
+$function$;
 
 revoke all on function public.claim_legacy_data_for_user(uuid) from public, anon, authenticated;
 grant execute on function public.claim_legacy_data_for_user(uuid) to service_role;
 
 commit;
 
--- IMPORTANT: after the first account is created, assign the legacy 7 conversations,
--- their 22 messages (via conversation ownership), and the existing settings row
--- to that account's UUID using the one-time ownership SQL provided separately.
