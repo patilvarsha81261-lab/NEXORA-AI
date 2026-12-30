@@ -1,3 +1,4 @@
+import { supabase } from './supabase';
 import type {
   ChatMessage,
   Conversation,
@@ -9,6 +10,13 @@ import type {
   WorkspaceSettings,
 } from '../types/api';
 
+async function apiFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const { data } = await supabase.auth.getSession();
+  const headers = new Headers(init.headers);
+  if (data.session?.access_token) headers.set('Authorization', `Bearer ${data.session.access_token}`);
+  return fetch(input, { ...init, headers });
+}
+
 async function parseJsonResponse<T>(response: Response): Promise<T> {
   const data = (await response.json().catch(() => null)) as { error?: string } | null;
   if (!response.ok) {
@@ -18,19 +26,19 @@ async function parseJsonResponse<T>(response: Response): Promise<T> {
 }
 
 export async function fetchHealth(): Promise<HealthResponse> {
-  const res = await fetch('/api/health');
+  const res = await apiFetch('/api/health');
   return parseJsonResponse<HealthResponse>(res);
 }
 
 export async function fetchConversations(query = ''): Promise<Conversation[]> {
   const params = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : '';
-  const res = await fetch(`/api/conversations${params}`);
+  const res = await apiFetch(`/api/conversations${params}`);
   const data = await parseJsonResponse<{ conversations: Conversation[] }>(res);
   return data.conversations;
 }
 
 export async function createConversation(title?: string): Promise<Conversation> {
-  const res = await fetch('/api/conversations', {
+  const res = await apiFetch('/api/conversations', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(title ? { title } : {}),
@@ -42,7 +50,7 @@ export async function createConversation(title?: string): Promise<Conversation> 
 export async function fetchConversationDetail(
   conversationId: string,
 ): Promise<{ conversation: Conversation; messages: ChatMessage[] }> {
-  const res = await fetch(`/api/conversations/${encodeURIComponent(conversationId)}`);
+  const res = await apiFetch(`/api/conversations/${encodeURIComponent(conversationId)}`);
   return parseJsonResponse<{ conversation: Conversation; messages: ChatMessage[] }>(res);
 }
 
@@ -50,7 +58,7 @@ export async function renameConversation(
   conversationId: string,
   title: string,
 ): Promise<Conversation> {
-  const res = await fetch(`/api/conversations/${encodeURIComponent(conversationId)}`, {
+  const res = await apiFetch(`/api/conversations/${encodeURIComponent(conversationId)}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ title }),
@@ -60,14 +68,14 @@ export async function renameConversation(
 }
 
 export async function deleteConversation(conversationId: string): Promise<void> {
-  const res = await fetch(`/api/conversations/${encodeURIComponent(conversationId)}`, {
+  const res = await apiFetch(`/api/conversations/${encodeURIComponent(conversationId)}`, {
     method: 'DELETE',
   });
   await parseJsonResponse<{ deleted: boolean }>(res);
 }
 
 export async function stopGeneration(conversationId: string): Promise<void> {
-  await fetch(`/api/conversations/${encodeURIComponent(conversationId)}/stop`, {
+  await apiFetch(`/api/conversations/${encodeURIComponent(conversationId)}/stop`, {
     method: 'POST',
   }).catch(() => undefined);
 }
@@ -76,12 +84,12 @@ export async function fetchSettings(): Promise<{
   settings: WorkspaceSettings;
   models: SupportedModel[];
 }> {
-  const res = await fetch('/api/settings');
+  const res = await apiFetch('/api/settings');
   return parseJsonResponse<{ settings: WorkspaceSettings; models: SupportedModel[] }>(res);
 }
 
 export async function saveSettings(payload: SettingsUpdatePayload): Promise<WorkspaceSettings> {
-  const res = await fetch('/api/settings', {
+  const res = await apiFetch('/api/settings', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -91,7 +99,7 @@ export async function saveSettings(payload: SettingsUpdatePayload): Promise<Work
 }
 
 export async function fetchUsage(): Promise<UsageSummary> {
-  const res = await fetch('/api/usage');
+  const res = await apiFetch('/api/usage');
   const data = await parseJsonResponse<{ usage: UsageSummary }>(res);
   return data.usage;
 }
@@ -101,7 +109,7 @@ export async function downloadConversationExport(
   format: 'txt' | 'json',
   title: string,
 ): Promise<void> {
-  const res = await fetch(
+  const res = await apiFetch(
     `/api/conversations/${encodeURIComponent(conversationId)}/export?format=${format}`,
   );
   if (!res.ok) {
@@ -135,7 +143,7 @@ export async function streamMessage(
   signal: AbortSignal,
   callbacks: StreamCallbacks,
 ): Promise<void> {
-  const res = await fetch(`/api/conversations/${encodeURIComponent(conversationId)}/messages`, {
+  const res = await apiFetch(`/api/conversations/${encodeURIComponent(conversationId)}/messages`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),

@@ -1,0 +1,28 @@
+name: NEXORA CI
+
+on:
+  push:
+    branches:
+      - security/multi-user-auth-prod
+  pull_request:
+    branches:
+      - vercel-deployment
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-package-lock
+      - name: Run tests
+        run: npm test
+      - name: Type-check
+        run: npm run lint
+      - name: Build frontend
+        run: npm run build

@@ -1,5 +1,6 @@
 import 'express-async-errors';
 import { Router, type Request, type Response } from 'express';
+import { createClient } from '@supabase/supabase-js';
 import { SUPPORTED_MODELS, type ServerConfig } from './config.ts';
 import type { MessageRow, NexoraDatabase } from './db.ts';
 import { isGeminiConfigured, streamGeminiResponse } from './gemini.ts';
@@ -38,6 +39,14 @@ export function createApiRouter(
 ): Router {
   const router = Router();
   const activeGenerations = new Map<string, AbortController>();
+  const supabaseUrl = (process.env.SUPABASE_URL || '').trim();
+  const anonKey = (process.env.SUPABASE_ANON_KEY || '').trim();
+  if (!supabaseUrl || !anonKey) {
+    throw new Error('SUPABASE_URL and SUPABASE_ANON_KEY must be configured for authentication.');
+  }
+  const authClient = createClient(supabaseUrl, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
 
   router.get('/health', async (_req, res) => {
     res.json({
@@ -53,6 +62,23 @@ export function createApiRouter(
       models: SUPPORTED_MODELS,
       defaultModel: config.defaultModel,
     });
+  });
+
+  // Every route below this point requires a verified Supabase access token.
+  router.use(async (req, res, next) => {
+    const authorization = req.headers.authorization || '';
+    const match = authorization.match(/^Bearer\s+(.+)$/i);
+    if (!match) {
+      res.status(401).json({ error: 'Please sign in to continue.' });
+      return;
+    }
+    const { data, error } = await authClient.auth.getUser(match[1]);
+    if (error || !data.user) {
+      res.status(401).json({ error: 'Your session is invalid or expired. Please sign in again.' });
+      return;
+    }
+    await db.claimLegacyData(data.user.id);
+    db.runAsUser(data.user.id, () => next());
   });
 
   router.get('/conversations', async (req, res) => {
@@ -123,6 +149,11 @@ export function createApiRouter(
       res.status(400).json({ error: 'Invalid conversation identifier.' });
       return;
     }
+    const ownedConversation = await db.getConversation(idCheck.data);
+    if (!ownedConversation) {
+      res.status(404).json({ error: 'Conversation not found.' });
+      return;
+    }
     const active = activeGenerations.get(idCheck.data);
     if (active) {
       active.abort();
@@ -140,6 +171,11 @@ export function createApiRouter(
     const idCheck = conversationIdSchema.safeParse(req.params.id);
     if (!idCheck.success) {
       res.status(400).json({ error: 'Invalid conversation identifier.' });
+      return;
+    }
+    const ownedConversation = await db.getConversation(idCheck.data);
+    if (!ownedConversation) {
+      res.status(404).json({ error: 'Conversation not found.' });
       return;
     }
     const controller = activeGenerations.get(idCheck.data);
