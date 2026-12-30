@@ -149,6 +149,11 @@ export function createApiRouter(
       res.status(400).json({ error: 'Invalid conversation identifier.' });
       return;
     }
+    const ownedConversation = await db.getConversation(idCheck.data);
+    if (!ownedConversation) {
+      res.status(404).json({ error: 'Conversation not found.' });
+      return;
+    }
     const active = activeGenerations.get(idCheck.data);
     if (active) {
       active.abort();
@@ -166,6 +171,11 @@ export function createApiRouter(
     const idCheck = conversationIdSchema.safeParse(req.params.id);
     if (!idCheck.success) {
       res.status(400).json({ error: 'Invalid conversation identifier.' });
+      return;
+    }
+    const ownedConversation = await db.getConversation(idCheck.data);
+    if (!ownedConversation) {
+      res.status(404).json({ error: 'Conversation not found.' });
       return;
     }
     const controller = activeGenerations.get(idCheck.data);
